@@ -21,10 +21,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup MSBuild (configura MSVC environment)
-        uses: microsoft/setup-msbuild@v2
-
-      - name: Build Plugin (MSVC cl.exe via cmd)
+      - name: Build Plugin (cmd com vcvarsall inline)
         shell: cmd
         run: |
           @echo off
@@ -32,8 +29,34 @@ jobs:
           echo Building obs-anime-filter (%BUILD_CONFIG%)
           echo ==========================================
           
+          REM Encontra e configura VC environment
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" amd64
+          if errorlevel 1 (
+            call "C:\Program Files\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvarsall.bat" amd64
+          )
+          if errorlevel 1 (
+            call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvarsall.bat" amd64
+          )
+          if errorlevel 1 (
+            call "C:\Program Files (x86)\Microsoft Visual Studio\2019\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" amd64
+          )
+          if errorlevel 1 (
+            call "C:\Program Files (x86)\Microsoft Visual Studio\2019\Professional\VC\Auxiliary\Build\vcvarsall.bat" amd64
+          )
+          if errorlevel 1 (
+            call "C:\Program Files (x86)\Microsoft Visual Studio\2019\Community\VC\Auxiliary\Build\vcvarsall.bat" amd64
+          )
+          
           REM Verifica cl.exe
           where cl
+          if errorlevel 1 (
+            echo ERRO: cl.exe nao encontrado apos vcvarsall
+            exit /b 1
+          )
+          
+          echo ==========================================
+          echo Building obs-anime-filter (%BUILD_CONFIG%)
+          echo ==========================================
           
           REM Diretórios
           set OUT_DIR=build\%BUILD_CONFIG%
