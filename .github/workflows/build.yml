@@ -21,69 +21,61 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build Plugin (PowerShell com MSVC)
-        shell: pwsh
+      - name: Setup MSBuild (configura MSVC environment)
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build Plugin (MSVC cl.exe via cmd)
+        shell: cmd
         run: |
-          # Configura ambiente MSVC
-          & "${env:ProgramFiles}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -requires Microsoft.Component.MSBuild -property installationPath | ForEach-Object {
-            $vsPath = $_
-            $vcvars = Join-Path $vsPath "VC\Auxiliary\Build\vcvarsall.bat"
-            if (Test-Path $vcvars) {
-              Write-Host "Configurando MSVC com: $vcvars"
-              & cmd /c "`"$vcvars`" amd64 && set" | ForEach-Object {
-                if ($_ -match '^([^=]+)=(.*)$') {
-                  $env:$matches[1] = $matches[2]
-                }
-              }
-            }
-          }
+          @echo off
+          echo ==========================================
+          echo Building obs-anime-filter (%BUILD_CONFIG%)
+          echo ==========================================
           
-          # Verifica cl.exe
-          if (-not (Get-Command cl -ErrorAction SilentlyContinue)) {
-            Write-Error "cl.exe não encontrado no PATH"
-            exit 1
-          }
-          Write-Host "cl.exe: $(cl 2>&1 | Select-Object -First 1)"
+          REM Verifica cl.exe
+          where cl
           
-          # Diretórios
-          $outDir = "build/${env:BUILD_CONFIG}"
-          $srcDir = "src"
-          $incDir = "obs-headers"
-          $shaderDir = "shaders"
+          REM Diretórios
+          set OUT_DIR=build\%BUILD_CONFIG%
+          set SRC_DIR=src
+          set INCLUDE_DIR=obs-headers
+          set SHADER_DIR=shaders
           
-          New-Item -ItemType Directory -Path $outDir -Force | Out-Null
-          New-Item -ItemType Directory -Path "$outDir/shaders" -Force | Out-Null
+          if not exist %OUT_DIR% mkdir %OUT_DIR%
+          if not exist %OUT_DIR%\shaders mkdir %OUT_DIR%\shaders
           
-          # Compila anime_filter.c
-          Write-Host "Compilando anime_filter.c..."
-          & cl /nologo /W4 /permissive- /MP /O2 /DNDEBUG `
-             /I"$incDir" /I"$srcDir" `
-             /D_CRT_SECURE_NO_WARNINGS `
-             /DWIN32 /D_WIN32 /D_WINDOWS /D_USRDLL `
-             /c "$srcDir\anime_filter.c" /Fo"$outDir\anime_filter.obj"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          REM Compila
+          echo Compilando anime_filter.c...
+          cl /nologo /W4 /permissive- /MP /O2 /DNDEBUG ^
+             /I"%INCLUDE_DIR%" /I"%SRC_DIR%" ^
+             /D_CRT_SECURE_NO_WARNINGS ^
+             /DWIN32 /D_WIN32 /D_WINDOWS /D_USRDLL ^
+             /c %SRC_DIR%\anime_filter.c /Fo%OUT_DIR%\anime_filter.obj
+          if errorlevel 1 (echo ERRO ao compilar anime_filter.c & exit /b 1)
           
-          # Compila plugin.c
-          Write-Host "Compilando plugin.c..."
-          & cl /nologo /W4 /permissive- /MP /O2 /DNDEBUG `
-             /I"$incDir" /I"$srcDir" `
-             /D_CRT_SECURE_NO_WARNINGS `
-             /DWIN32 /D_WIN32 /D_WINDOWS /D_USRDLL `
-             /c "$srcDir\plugin.c" /Fo"$outDir\plugin.obj"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          echo Compilando plugin.c...
+          cl /nologo /W4 /permissive- /MP /O2 /DNDEBUG ^
+             /I"%INCLUDE_DIR%" /I"%SRC_DIR%" ^
+             /D_CRT_SECURE_NO_WARNINGS ^
+             /DWIN32 /D_WIN32 /D_WINDOWS /D_USRDLL ^
+             /c %SRC_DIR%\plugin.c /Fo%OUT_DIR%\plugin.obj
+          if errorlevel 1 (echo ERRO ao compilar plugin.c & exit /b 1)
           
-          # Linka DLL
-          Write-Host "Linkando DLL..."
-          & link /nologo /DLL /OPT:REF /OPT:ICF /DELAYLOAD:obs.dll `
-             /OUT:"$outDir\obs-anime-filter.dll" `
-             "$outDir\anime_filter.obj" "$outDir\plugin.obj" `
+          REM Linka DLL
+          echo Linkando DLL...
+          link /nologo /DLL /OPT:REF /OPT:ICF /DELAYLOAD:obs.dll ^
+             /OUT:%OUT_DIR%\obs-anime-filter.dll ^
+             %OUT_DIR%\anime_filter.obj %OUT_DIR%\plugin.obj ^
              delayimp.lib
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if errorlevel 1 (echo ERRO no link & exit /b 1)
           
-          # Copia shader
-          Copy-Item "$shaderDir\anime_filter.hlsl" "$outDir\shaders\" -Force
+          REM Copia shader
+          copy /Y %SHADER_DIR%\anime_filter.hlsl %OUT_DIR%\shaders\ >nul
           
-          Write-Host "Build concluído: $outDir\obs-anime-filter.dll"
+          echo ==========================================
+          echo Build concluido com sucesso!
+          echo DLL: %OUT_DIR%\obs-anime-filter.dll
+          echo ==========================================
 
       - name: Verify DLL exists
         run: |
