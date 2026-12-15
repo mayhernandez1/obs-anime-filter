@@ -10,13 +10,12 @@ permissions:
 
 env:
   BUILD_CONFIG: Release
-  OBS_VERSION: "30.2.3"
 
 jobs:
   build:
     name: Build obs-anime-filter (Windows x64)
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
@@ -27,42 +26,15 @@ jobs:
         with:
           cmake-version: '3.28'
 
-      - name: Download OBS SDK (headers + libs)
-        id: find_obs
-        run: |
-          $sdkUrl = "https://github.com/obsproject/obs-studio/releases/download/${env:OBS_VERSION}/obs-studio-${env:OBS_VERSION}-windows-x64-sdk.zip"
-          $sdkZip = "obs-sdk.zip"
-          $sdkDir = "obs-sdk"
-          
-          Write-Host "Baixando OBS SDK de: $sdkUrl"
-          Invoke-WebRequest -Uri $sdkUrl -OutFile $sdkZip -UseBasicParsing
-          
-          Expand-Archive -Path $sdkZip -DestinationPath $sdkDir -Force
-          
-          # O SDK extrai com estrutura: obs-sdk/include, obs-sdk/lib
-          $obsDir = Resolve-Path "$sdkDir"
-          Write-Host "OBS SDK em: $obsDir"
-          
-          if (-not (Test-Path "$obsDir/include/obs-module.h")) {
-            Write-Error "obs-module.h não encontrado em $obsDir/include"
-            Get-ChildItem -Path $obsDir -Recurse | Select-Object FullName
-            exit 1
-          }
-          
-          echo "OBS_DIR=$obsDir" >> $env:GITHUB_OUTPUT
-
       - name: Configure CMake
-        run: |
-          cmake -B build -G "Visual Studio 17 2022" -A x64 `
-            -DOBS_INSTALL_DIR="${{ steps.find_obs.outputs.OBS_DIR }}" `
-            -DCMAKE_BUILD_TYPE=${env:BUILD_CONFIG}
+        run: cmake -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_BUILD_TYPE=${{ env.BUILD_CONFIG }}
 
       - name: Build Plugin
-        run: cmake --build build --config ${env:BUILD_CONFIG}
+        run: cmake --build build --config ${{ env.BUILD_CONFIG }}
 
       - name: Verify DLL exists
         run: |
-          $dll = "build/${env:BUILD_CONFIG}/obs-anime-filter.dll"
+          $dll = "build/${{ env.BUILD_CONFIG }}/obs-anime-filter.dll"
           if (-not (Test-Path $dll)) { Write-Error "DLL não encontrada em $dll"; exit 1 }
           Write-Host "DLL OK: $dll"
 
@@ -75,7 +47,7 @@ jobs:
           $shaderDir = "$staging/shaders"
           
           New-Item -ItemType Directory -Path $shaderDir -Force | Out-Null
-          Copy-Item "build/${env:BUILD_CONFIG}/obs-anime-filter.dll" "$staging/"
+          Copy-Item "build/${{ env.BUILD_CONFIG }}/obs-anime-filter.dll" "$staging/"
           Copy-Item "shaders/anime_filter.hlsl" "$shaderDir/"
           
           $readme = @(
