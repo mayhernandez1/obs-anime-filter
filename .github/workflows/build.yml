@@ -1,0 +1,141 @@
+name: Build Windows Plugin
+
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:  # permite rodar manualmente na aba Actions
+
+permissions:
+  contents: write  # necessário para criar Release
+
+env:
+  OBS_INSTALL_DIR: "C:/Program Files/obs-studio"
+  BUILD_CONFIG: Release
+
+jobs:
+  build:
+    name: Build obs-anime-filter (Windows x64)
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install CMake
+        uses: jwlawson/actions-setup-cmake@v2
+        with:
+          cmake-version: '3.28'
+
+      - name: Verify Visual Studio
+        run: |
+          "& '${env:ProgramFiles}/Microsoft Visual Studio/Installer/vswhere.exe' -latest -requires Microsoft.Component.MSBuild -property installationVersion"
+
+      - name: Configure CMake
+        run: |
+          cmake -B build -G "Visual Studio 17 2022" -A x64 `
+            -DOBS_INSTALL_DIR="${env:OBS_INSTALL_DIR}" `
+            -DCMAKE_BUILD_TYPE=${env:BUILD_CONFIG}
+
+      - name: Build Plugin
+        run: cmake --build build --config ${env:BUILD_CONFIG}
+
+      - name: Verify DLL exists
+        run: |
+          $dll = "build/${env:BUILD_CONFIG}/obs-anime-filter.dll"
+          if (-not (Test-Path $dll)) { Write-Error "DLL não encontrada em $dll"; exit 1 }
+          Write-Host "DLL OK: $dll"
+
+      - name: Package Release Zip
+        run: |
+          $version = "${{ github.ref_name }}"
+          if ($version -eq "") { $version = "dev-$(date -Format 'yyyyMMdd-HHmm')" }
+          
+          $staging = "staging/obs-plugins/obs-anime-filter"
+          $shaderDir = "$staging/shaders"
+          
+          New-Item -ItemType Directory -Path $shaderDir -Force | Out-Null
+          Copy-Item "build/${env:BUILD_CONFIG}/obs-anime-filter.dll" "$staging/"
+          Copy-Item "shaders/anime_filter.hlsl" "$shaderDir/"
+          
+          # README curto no zip
+          @"
+# obs-anime-filter $version
+Plugin nativo OBS - Filtro Anime/Toon (Cel-Shaded)
+
+## Instalação
+1. Extraia esta pasta `obs-anime-filter` em:
+   %PROGRAMFILES%\obs-studio\obs-plugins\
+   
+   Ou (portável):
+   %APPDATA%\obs-studio\obs-plugins\
+
+2. Reinicie o OBS Studio
+
+3. Na sua Camera: Botão direito → Filtros → + → Anime/Toon Filter
+
+## Parâmetros
+- Espessura do Contorno: 0.0005 - 0.01
+- Níveis de Cor (Cel Shading): 2 - 8
+- Sombra Estilo Anime: 0.0 - 0.5
+- Saturação: 0.0 - 2.0
+- Contraste: 0.5 - 2.0
+- Cor do Contorno: Color picker
+
+Compilado automaticamente via GitHub Actions.
+"@ | Set-Content "$staging/README.txt" -Encoding UTF8
+
+          # Cria ZIP
+          $zipName = "obs-anime-filter-${version}-windows-x64.zip"
+          cd staging
+          Compress-Archive -Path * -DestinationPath "../$zipName" -Force
+          cd ..
+          
+          Write-Host "ZIP criado: $zipName"
+          echo "ZIP_NAME=$zipName" >> $env:GITHUB_ENV
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v1
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: obs-anime-filter ${{ github.ref_name }}
+          body: |
+            ## 🎌 obs-anime-filter ${{ github.ref_name }}
+            
+            Plugin nativo OBS Studio (Windows x64) — Filtro **Anime/Toon (Cel-Shaded)** em tempo real.
+            
+            ### 📦 Instalação
+            1. Baixe `obs-anime-filter-${{ github.ref_name }}-windows-x64.zip` abaixo
+            2. Extraia a pasta `obs-anime-filter` em:
+               - **Instalação padrão**: `C:\Program Files\obs-studio\obs-plugins\`
+               - **Portável**: `%APPDATA%\obs-studio\obs-plugins\`
+            3. Reinicie o OBS Studio
+            4. Camera → Filtros → + → **Anime/Toon Filter**
+            
+            ### ⚙️ Parâmetros
+            | Parâmetro | Range | Padrão |
+            |-----------|-------|--------|
+            | Espessura do Contorno | 0.0005–0.01 | 0.002 |
+            | Níveis de Cor | 2–8 | 4 |
+            | Sombra Anime | 0.0–0.5 | 0.15 |
+            | Saturação | 0.0–2.0 | 1.1 |
+            | Contraste | 0.5–2.0 | 1.05 |
+            | Cor do Contorno | Color picker | Preto |
+            
+            ### 🎨 Presets rápidos
+            - **Anime Clássico**: defaults acima
+            - **Cel Shaded Forte**: Outline 0.003, Steps 3, Shadow 0.25
+            - **Mangá P&B**: Outline 0.003, Steps 2, Shadow 0.3, Sat 0
+            - **Neon Outline**: Outline 0.002, Cor Ciano/Magenta
+          files: ${{ env.ZIP_NAME }}
+          draft: false
+          prerelease: false
+
+      - name: Upload Artifact (para builds sem tag)
+        uses: actions/upload-artifact@v4
+        if: "!startsWith(github.ref, 'refs/tags/v')"
+        with:
+          name: obs-anime-filter-windows-x64
+          path: ${{ env.ZIP_NAME }}
+          retention-days: 30

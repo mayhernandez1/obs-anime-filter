@@ -1,0 +1,18 @@
+# Build outputs
+build/
+staging/
+*.zip
+
+# IDE
+.vs/
+.vscode/
+*.sln
+*.vcxproj*
+*.user
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Logs
+*.log
