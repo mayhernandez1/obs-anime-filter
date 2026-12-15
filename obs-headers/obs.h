@@ -9,14 +9,8 @@
 #include <string.h>
 #include <stdarg.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include "obs-module.h"
-#include "obs-source.h"
-
-typedef struct obs_data_t obs_data_t;
-typedef struct obs_properties_t obs_properties_t;
-typedef struct gs_effect_t gs_effect_t;
-typedef struct gs_eparam_t gs_eparam_t;
-typedef struct gs_texture_t gs_texture_t;
 
 typedef struct vec3 {
     float x, y, z;
@@ -24,6 +18,12 @@ typedef struct vec3 {
 
 #define bzalloc(size) calloc(1, size)
 #define bfree(ptr) free(ptr)
+
+typedef struct obs_data_t obs_data_t;
+typedef struct obs_properties_t obs_properties_t;
+typedef struct gs_effect_t gs_effect_t;
+typedef struct gs_eparam_t gs_eparam_t;
+typedef struct gs_texture_t gs_texture_t;
 
 obs_data_t *obs_data_create(void);
 void obs_data_release(obs_data_t *data);
@@ -57,12 +57,16 @@ void gs_effect_set_vec2(gs_eparam_t *param, const struct vec2 *val);
 void gs_effect_set_vec3(gs_eparam_t *param, const float *val);
 bool gs_effect_loop(gs_effect_t *effect, const char *technique);
 
-typedef struct gs_texture_t gs_texture_t;
 uint32_t gs_texture_get_width(gs_texture_t *tex);
 uint32_t gs_texture_get_height(gs_texture_t *tex);
 
 const char *obs_module_file(const char *file);
 
 void obs_register_source(const struct obs_source_info *info);
+
+uint32_t obs_source_get_width(obs_source_t *source);
+uint32_t obs_source_get_height(obs_source_t *source);
+gs_texture_t *obs_source_get_texture(obs_source_t *source);
+void obs_source_draw(obs_source_t *source, gs_texture_t *texture, int x, int y, uint32_t width, uint32_t height);
 
 #endif

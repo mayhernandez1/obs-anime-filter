@@ -22,18 +22,6 @@ typedef struct obs_module_t obs_module_t;
 #define MODULE_VER_CURRENT 1
 #define MODULE_VER_MINIMUM 1
 
-#define OBS_MODULE_AUTHOR_MAX 256
-#define OBS_MODULE_DESCRIPTION_MAX 1024
-#define OBS_MODULE_BINARY_PATH_MAX 512
-
-struct obs_module_info {
-    const char *name;
-    const char *description;
-    const char *author;
-    const char *version;
-    const char *binary_path;
-};
-
 #define OBS_SOURCE_VIDEO 0x00000001
 #define OBS_SOURCE_AUDIO 0x00000002
 #define OBS_SOURCE_ASYNC_VIDEO 0x00000004
@@ -47,18 +35,25 @@ struct obs_module_info {
 #define OBS_SOURCE_TYPE_TRANSITION 2
 #define OBS_SOURCE_TYPE_SCENE 3
 
+typedef struct obs_data_t obs_data_t;
+typedef struct obs_properties_t obs_properties_t;
+typedef struct gs_effect_t gs_effect_t;
+typedef struct gs_eparam_t gs_eparam_t;
+typedef struct gs_texture_t gs_texture_t;
+typedef struct obs_source_t obs_source_t;
+
 typedef struct obs_source_info {
     const char *id;
     const char *type;
     const char *output_flags;
-    const char *get_name(void *type_data);
+    const char *(*get_name)(void *type_data);
     void *(*create)(obs_data_t *settings, obs_source_t *source);
     void (*destroy)(void *data);
     void (*update)(void *data, obs_data_t *settings);
     void (*video_render)(void *data, gs_effect_t *effect);
     void (*video_tick)(void *data, float seconds);
-    void (*get_width)(void *data);
-    void (*get_height)(void *data);
+    uint32_t (*get_width)(void *data);
+    uint32_t (*get_height)(void *data);
     obs_properties_t *(*get_properties)(void *data);
     void (*get_defaults)(obs_data_t *settings);
 } obs_source_info;
