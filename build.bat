@@ -1,103 +1,50 @@
 @echo off
 REM ==========================================
-REM Build script para obs-anime-filter (cmd/bat)
+REM Build direto com cl.exe (MSVC) - sem CMake
 REM ==========================================
-REM Requer: Visual Studio 2022, CMake 3.20+, OBS Studio 29+ (64-bit)
 
-set OBS_INSTALL_DIR=C:\Program Files\obs-studio
 set BUILD_CONFIG=Release
-set DO_INSTALL=0
-set DO_CLEAN=0
+set OUT_DIR=build\%BUILD_CONFIG%
+set SRC_DIR=src
+set INCLUDE_DIR=obs-headers
+set SHADER_DIR=shaders
 
-REM Parse args
-:parse_args
-if "%~1"=="" goto :build_start
-if /i "%~1"=="--obs" (
-    set OBS_INSTALL_DIR=%~2
-    shift & shift & goto :parse_args
-)
-if /i "%~1"=="--config" (
-    set BUILD_CONFIG=%~2
-    shift & shift & goto :parse_args
-)
-if /i "%~1"=="--install" (
-    set DO_INSTALL=1
-    shift & goto :parse_args
-)
-if /i "%~1"=="--clean" (
-    set DO_CLEAN=1
-    shift & goto :parse_args
-)
-echo Argumento desconhecido: %~1
-echo Uso: build.bat [--obs "C:\Path\To\obs-studio"] [--config Release|Debug] [--install] [--clean]
-exit /b 1
-
-:build_start
 echo ==========================================
-echo  obs-anime-filter Build Script (cmd)
+echo Building obs-anime-filter (%BUILD_CONFIG%)
 echo ==========================================
-echo OBS Install Dir: %OBS_INSTALL_DIR%
-echo Config: %BUILD_CONFIG%
-echo.
 
-REM Verifica CMake
-where cmake >nul 2>nul
-if %errorlevel% neq 0 (
-    echo [ERRO] CMake nao encontrado no PATH.
-    echo Instale em https://cmake.org/download/
-    exit /b 1
-)
-
-REM Verifica OBS
-if not exist "%OBS_INSTALL_DIR%\bin\64bit\obs64.exe" (
-    echo [ERRO] OBS Studio nao encontrado em: %OBS_INSTALL_DIR%
-    echo Ajuste com --obs "C:\Caminho\Para\obs-studio"
-    exit /b 1
-)
-
-REM Limpa se pedido
-if %DO_CLEAN%==1 (
-    echo Limpando build anterior...
-    if exist build rmdir /s /q build
-)
-
-REM Configura CMake
-echo Configurando CMake...
-cmake -B build -G "Visual Studio 17 2022" -A x64 -DOBS_INSTALL_DIR="%OBS_INSTALL_DIR%"
-if errorlevel 1 (
-    echo [ERRO] CMake configure falhou
-    exit /b 1
-)
+REM Cria diretórios
+if not exist %OUT_DIR% mkdir %OUT_DIR%
+if not exist %OUT_DIR%\shaders mkdir %OUT_DIR%\shaders
 
 REM Compila
-echo Compilando (%BUILD_CONFIG%)...
-cmake --build build --config %BUILD_CONFIG%
-if errorlevel 1 (
-    echo [ERRO] Build falhou
-    exit /b 1
-)
+echo Compilando...
+cl /nologo /W4 /permissive- /MP /O2 /DNDEBUG ^
+   /I"%INCLUDE_DIR%" /I"%SRC_DIR%" ^
+   /D_CRT_SECURE_NO_WARNINGS ^
+   /DWIN32 /D_WIN32 /D_WINDOWS /D_USRDLL ^
+   /c %SRC_DIR%\anime_filter.c /Fo%OUT_DIR%\anime_filter.obj
+if errorlevel 1 (echo ERRO ao compilar anime_filter.c & exit /b 1)
 
-REM Instala
-if %DO_INSTALL%==1 (
-    echo Instalando no OBS (requer Admin)...
-    cmake --install build --config %BUILD_CONFIG%
-    if errorlevel 1 (
-        echo [ERRO] Install falhou. Rode cmd como Administrador.
-        exit /b 1
-    )
-    echo Plugin instalado com sucesso!
-)
+cl /nologo /W4 /permissive- /MP /O2 /DNDEBUG ^
+   /I"%INCLUDE_DIR%" /I"%SRC_DIR%" ^
+   /D_CRT_SECURE_NO_WARNINGS ^
+   /DWIN32 /D_WIN32 /D_WINDOWS /D_USRDLL ^
+   /c %SRC_DIR%\plugin.c /Fo%OUT_DIR%\plugin.obj
+if errorlevel 1 (echo ERRO ao compilar plugin.c & exit /b 1)
 
-REM Copia shader manualmente
-set PLUGIN_SHADER_DIR=%OBS_INSTALL_DIR%\obs-plugins\obs-anime-filter\shaders
-set SHADER_SRC=shaders\anime_filter.hlsl
-if not exist "%PLUGIN_SHADER_DIR%" mkdir "%PLUGIN_SHADER_DIR%"
-copy /Y "%SHADER_SRC%" "%PLUGIN_SHADER_DIR%\" >nul
-echo Shader copiado para: %PLUGIN_SHADER_DIR%
+REM Linka DLL
+echo Linkando DLL...
+link /nologo /DLL /OPT:REF /OPT:ICF /DELAYLOAD:obs.dll ^
+   /OUT:%OUT_DIR%\obs-anime-filter.dll ^
+   %OUT_DIR%\anime_filter.obj %OUT_DIR%\plugin.obj ^
+   delayimp.lib
+if errorlevel 1 (echo ERRO no link & exit /b 1)
 
-echo.
+REM Copia shader
+copy /Y %SHADER_DIR%\anime_filter.hlsl %OUT_DIR%\shaders\ >nul
+
 echo ==========================================
-echo Build concluido!
-echo DLL: build\%BUILD_CONFIG%\obs-anime-filter.dll
-if %DO_INSTALL%==1 echo Reinicie o OBS e adicione o filtro "Anime/Toon Filter".
+echo Build concluido com sucesso!
+echo DLL: %OUT_DIR%\obs-anime-filter.dll
 echo ==========================================
