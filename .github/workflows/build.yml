@@ -10,6 +10,7 @@ permissions:
 
 env:
   BUILD_CONFIG: Release
+  OBS_VERSION: "30.2.3"
 
 jobs:
   build:
@@ -26,41 +27,25 @@ jobs:
         with:
           cmake-version: '3.28'
 
-      - name: Install OBS Studio via Chocolatey
-        run: |
-          choco install obs-studio --version 30.2.3 -y
-          
-      - name: Find OBS Installation
+      - name: Download OBS SDK (headers + libs)
         id: find_obs
         run: |
-          # Procura onde o Chocolatey instalou o OBS
-          $possiblePaths = @(
-            "C:/Program Files/obs-studio",
-            "C:/ProgramData/chocolatey/lib/obs-studio/tools/obs-studio",
-            "C:/tools/obs-studio",
-            "${env:ChocolateyInstall}/lib/obs-studio/tools/obs-studio"
-          )
+          $sdkUrl = "https://github.com/obsproject/obs-studio/releases/download/${env:OBS_VERSION}/obs-studio-${env:OBS_VERSION}-windows-x64-sdk.zip"
+          $sdkZip = "obs-sdk.zip"
+          $sdkDir = "obs-sdk"
           
-          $obsDir = $null
-          foreach ($path in $possiblePaths) {
-            if (Test-Path "$path/include/obs-module.h") {
-              $obsDir = $path
-              Write-Host "OBS encontrado em: $obsDir"
-              break
-            }
-          }
+          Write-Host "Baixando OBS SDK de: $sdkUrl"
+          Invoke-WebRequest -Uri $sdkUrl -OutFile $sdkZip -UseBasicParsing
           
-          if (-not $obsDir) {
-            # Busca recursiva como fallback
-            $found = Get-ChildItem -Path "C:/Program Files", "C:/ProgramData/chocolatey" -Recurse -Filter "obs-module.h" -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($found) {
-              $obsDir = Split-Path (Split-Path $found.FullName)
-              Write-Host "OBS encontrado via busca: $obsDir"
-            }
-          }
+          Expand-Archive -Path $sdkZip -DestinationPath $sdkDir -Force
           
-          if (-not $obsDir) {
-            Write-Error "OBS headers não encontrados. Caminhos verificados: $($possiblePaths -join ', ')"
+          # O SDK extrai com estrutura: obs-sdk/include, obs-sdk/lib
+          $obsDir = Resolve-Path "$sdkDir"
+          Write-Host "OBS SDK em: $obsDir"
+          
+          if (-not (Test-Path "$obsDir/include/obs-module.h")) {
+            Write-Error "obs-module.h não encontrado em $obsDir/include"
+            Get-ChildItem -Path $obsDir -Recurse | Select-Object FullName
             exit 1
           }
           
