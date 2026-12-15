@@ -21,8 +21,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Setup MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: amd64
+
       - name: Build Plugin (MSVC cl.exe direto)
         run: build.bat
+        shell: cmd
 
       - name: Verify DLL exists
         run: |
