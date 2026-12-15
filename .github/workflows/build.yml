@@ -58,33 +58,34 @@ jobs:
           Copy-Item "build/${env:BUILD_CONFIG}/obs-anime-filter.dll" "$staging/"
           Copy-Item "shaders/anime_filter.hlsl" "$shaderDir/"
           
-          # README curto no zip
-          @"
-# obs-anime-filter $version
-Plugin nativo OBS - Filtro Anime/Toon (Cel-Shaded)
-
-## Instalação
-1. Extraia esta pasta `obs-anime-filter` em:
-   %PROGRAMFILES%\obs-studio\obs-plugins\
-   
-   Ou (portável):
-   %APPDATA%\obs-studio\obs-plugins\
-
-2. Reinicie o OBS Studio
-
-3. Na sua Camera: Botão direito → Filtros → + → Anime/Toon Filter
-
-## Parâmetros
-- Espessura do Contorno: 0.0005 - 0.01
-- Níveis de Cor (Cel Shading): 2 - 8
-- Sombra Estilo Anime: 0.0 - 0.5
-- Saturação: 0.0 - 2.0
-- Contraste: 0.5 - 2.0
-- Cor do Contorno: Color picker
-
-Compilado automaticamente via GitHub Actions.
-"@ | Set-Content "$staging/README.txt" -Encoding UTF8
-
+          # README curto no zip (escrito linha a linha para evitar problemas de YAML)
+          $readme = @(
+            "# obs-anime-filter $version",
+            "Plugin nativo OBS - Filtro Anime/Toon (Cel-Shaded)",
+            "",
+            "## Instalação",
+            "1. Extraia esta pasta `obs-anime-filter` em:",
+            "   %PROGRAMFILES%\obs-studio\obs-plugins\",
+            "",
+            "   Ou (portável):",
+            "   %APPDATA%\obs-studio\obs-plugins\",
+            "",
+            "2. Reinicie o OBS Studio",
+            "",
+            "3. Na sua Camera: Botão direito → Filtros → + → Anime/Toon Filter",
+            "",
+            "## Parâmetros",
+            "- Espessura do Contorno: 0.0005 - 0.01",
+            "- Níveis de Cor (Cel Shading): 2 - 8",
+            "- Sombra Estilo Anime: 0.0 - 0.5",
+            "- Saturação: 0.0 - 2.0",
+            "- Contraste: 0.5 - 2.0",
+            "- Cor do Contorno: Color picker",
+            "",
+            "Compilado automaticamente via GitHub Actions."
+          )
+          $readme -join "`r`n" | Set-Content "$staging/README.txt" -Encoding UTF8
+          
           # Cria ZIP
           $zipName = "obs-anime-filter-${version}-windows-x64.zip"
           cd staging
