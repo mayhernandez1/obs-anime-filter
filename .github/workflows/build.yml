@@ -26,21 +26,50 @@ jobs:
         with:
           cmake-version: '3.28'
 
-      - name: Install OBS Studio (for headers/libs)
+      - name: Install OBS Studio via Chocolatey
         run: |
           choco install obs-studio --version 30.2.3 -y
-          # Verifica instalação
-          $obsDir = "C:/Program Files/obs-studio"
-          if (-not (Test-Path "$obsDir/include/obs-module.h")) {
-            Write-Error "OBS headers não encontrados em $obsDir"
+          
+      - name: Find OBS Installation
+        id: find_obs
+        run: |
+          # Procura onde o Chocolatey instalou o OBS
+          $possiblePaths = @(
+            "C:/Program Files/obs-studio",
+            "C:/ProgramData/chocolatey/lib/obs-studio/tools/obs-studio",
+            "C:/tools/obs-studio",
+            "${env:ChocolateyInstall}/lib/obs-studio/tools/obs-studio"
+          )
+          
+          $obsDir = $null
+          foreach ($path in $possiblePaths) {
+            if (Test-Path "$path/include/obs-module.h") {
+              $obsDir = $path
+              Write-Host "OBS encontrado em: $obsDir"
+              break
+            }
+          }
+          
+          if (-not $obsDir) {
+            # Busca recursiva como fallback
+            $found = Get-ChildItem -Path "C:/Program Files", "C:/ProgramData/chocolatey" -Recurse -Filter "obs-module.h" -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($found) {
+              $obsDir = Split-Path (Split-Path $found.FullName)
+              Write-Host "OBS encontrado via busca: $obsDir"
+            }
+          }
+          
+          if (-not $obsDir) {
+            Write-Error "OBS headers não encontrados. Caminhos verificados: $($possiblePaths -join ', ')"
             exit 1
           }
-          Write-Host "OBS instalado em: $obsDir"
+          
+          echo "OBS_DIR=$obsDir" >> $env:GITHUB_OUTPUT
 
       - name: Configure CMake
         run: |
           cmake -B build -G "Visual Studio 17 2022" -A x64 `
-            -DOBS_INSTALL_DIR="C:/Program Files/obs-studio" `
+            -DOBS_INSTALL_DIR="${{ steps.find_obs.outputs.OBS_DIR }}" `
             -DCMAKE_BUILD_TYPE=${env:BUILD_CONFIG}
 
       - name: Build Plugin
