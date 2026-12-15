@@ -3,20 +3,19 @@ name: Build Windows Plugin
 on:
   push:
     tags: [ 'v*' ]
-  workflow_dispatch:  # permite rodar manualmente na aba Actions
+  workflow_dispatch:
 
 permissions:
-  contents: write  # necessário para criar Release
+  contents: write
 
 env:
-  OBS_INSTALL_DIR: "C:/Program Files/obs-studio"
   BUILD_CONFIG: Release
 
 jobs:
   build:
     name: Build obs-anime-filter (Windows x64)
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -27,14 +26,21 @@ jobs:
         with:
           cmake-version: '3.28'
 
-      - name: Verify Visual Studio
+      - name: Install OBS Studio (for headers/libs)
         run: |
-          "& '${env:ProgramFiles}/Microsoft Visual Studio/Installer/vswhere.exe' -latest -requires Microsoft.Component.MSBuild -property installationVersion"
+          choco install obs-studio --version 30.2.3 -y
+          # Verifica instalação
+          $obsDir = "C:/Program Files/obs-studio"
+          if (-not (Test-Path "$obsDir/include/obs-module.h")) {
+            Write-Error "OBS headers não encontrados em $obsDir"
+            exit 1
+          }
+          Write-Host "OBS instalado em: $obsDir"
 
       - name: Configure CMake
         run: |
           cmake -B build -G "Visual Studio 17 2022" -A x64 `
-            -DOBS_INSTALL_DIR="${env:OBS_INSTALL_DIR}" `
+            -DOBS_INSTALL_DIR="C:/Program Files/obs-studio" `
             -DCMAKE_BUILD_TYPE=${env:BUILD_CONFIG}
 
       - name: Build Plugin
@@ -58,7 +64,6 @@ jobs:
           Copy-Item "build/${env:BUILD_CONFIG}/obs-anime-filter.dll" "$staging/"
           Copy-Item "shaders/anime_filter.hlsl" "$shaderDir/"
           
-          # README curto no zip (escrito linha a linha para evitar problemas de YAML)
           $readme = @(
             "# obs-anime-filter $version",
             "Plugin nativo OBS - Filtro Anime/Toon (Cel-Shaded)",
@@ -86,7 +91,6 @@ jobs:
           )
           $readme -join "`r`n" | Set-Content "$staging/README.txt" -Encoding UTF8
           
-          # Cria ZIP
           $zipName = "obs-anime-filter-${version}-windows-x64.zip"
           cd staging
           Compress-Archive -Path * -DestinationPath "../$zipName" -Force
